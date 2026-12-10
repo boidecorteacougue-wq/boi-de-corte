@@ -4,7 +4,7 @@
 <title>Boi de Corte - Clientes e Convênio</title>
 
 <style>
-#accessGate{position:fixed;inset:0;background:#252522ee;display:flex;align-items:center;justify-content:center;padding:18px;z-index:1000}#accessCard{background:#fffdfa;border-radius:16px;padding:26px;width:min(420px,100%);box-shadow:0 15px 50px #0005}#accessCard input{margin:8px 0 14px}#accessError{color:#a33b2b;font-size:13px;min-height:18px}#appContent{display:none}
+
 body{font-family:Arial,sans-serif;background:#f4f1eb;color:#332f2a;margin:0;padding:24px}
 main{max-width:1050px;margin:0 auto}
 header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
@@ -27,18 +27,7 @@ button{border:0;border-radius:8px;padding:11px 16px;background:#a9533b;color:#ff
 </style>
 </head>
 <body>
-<div id="accessGate">
-  <div id="accessCard">
-    <h2 style="margin-top:0">🔒 Acesso ao convênio</h2>
-    <p class="muted">Esta área é destinada a pessoas autorizadas a cadastrar clientes e registrar pagamentos.</p>
-    <label for="accessPassword">Senha de acesso</label>
-    <input id="accessPassword" type="password" placeholder="Digite a senha" autocomplete="current-password">
-    <button onclick="unlockConvenio()" style="width:100%">Entrar</button>
-    <div id="accessError"></div>
-    <p class="muted" style="margin-bottom:0">Senha provisória desta prévia: <b>1234</b>. Não use essa senha no sistema real.</p>
-  </div>
-</div>
-<div id="appContent"><main>
+<main>
 <header>
   <div><h1>Boi de Corte</h1><p class="muted">Área administrativa — Clientes e convênio</p></div>
   <a class="back" href="index.html">Voltar para o caixa</a>
@@ -85,19 +74,8 @@ button{border:0;border-radius:8px;padding:11px 16px;background:#a9533b;color:#ff
   <p class="pill-note"><b>Importante:</b> esta é uma prévia visual/interativa. A senha 1234 é apenas uma demonstração, não oferece segurança real. Ainda não grava clientes, compras ou pagamentos. Na versão definitiva, o acesso será validado no servidor, com senha individual e permissões.</p>
 </section>
 
-</main></div>
+</main>
 <script>
-function unlockConvenio(){
-  const value=document.getElementById('accessPassword').value;
-  if(value==='1234'){
-    document.getElementById('accessGate').style.display='none';
-    document.getElementById('appContent').style.display='block';
-  }else{
-    document.getElementById('accessError').textContent='Senha incorreta. Tente novamente.';
-  }
-}
-document.getElementById('accessPassword').addEventListener('keydown',e=>{if(e.key==='Enter')unlockConvenio()});
-
 function fmt(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
 document.querySelectorAll('.debt-choice').forEach(x=>x.addEventListener('change',()=>{
  const n=[...document.querySelectorAll('.debt-choice')].filter(y=>y.checked).length;
