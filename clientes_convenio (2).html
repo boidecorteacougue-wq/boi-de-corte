@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boi de Corte - Clientes e Convênio</title>
+
+<style>
+#accessGate{position:fixed;inset:0;background:#252522ee;display:flex;align-items:center;justify-content:center;padding:18px;z-index:1000}#accessCard{background:#fffdfa;border-radius:16px;padding:26px;width:min(420px,100%);box-shadow:0 15px 50px #0005}#accessCard input{margin:8px 0 14px}#accessError{color:#a33b2b;font-size:13px;min-height:18px}#appContent{display:none}
+body{font-family:Arial,sans-serif;background:#f4f1eb;color:#332f2a;margin:0;padding:24px}
+main{max-width:1050px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+h1{margin:0 0 8px} h3{margin-top:0}
+.panel{background:#fff;border:1px solid #e6dfd3;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #00000008}
+.muted{color:#756e64}
+.module-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+label{display:block;font-size:12px;font-weight:bold;margin:10px 0 5px}
+input,select,textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d6cdbf;border-radius:8px;font:inherit}
+textarea{min-height:75px;resize:vertical}
+button{border:0;border-radius:8px;padding:11px 16px;background:#a9533b;color:#fff;font-weight:bold;cursor:pointer}
+.summary{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid #eee}
+.pill-note{background:#f7f1e8;border:1px solid #e6dfd3;border-radius:9px;padding:12px;font-size:13px;color:#62594d;margin-top:12px}
+.credit-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eee}
+.credit-row small{display:block;color:#817a70}
+.credit-row label{display:flex;align-items:center;gap:6px}
+.credit-row input{width:20px}
+.back{background:#e9e2d7;color:#51483d;text-decoration:none;padding:10px 14px;border-radius:8px;font-weight:bold}
+@media(max-width:760px){body{padding:14px}.module-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="accessGate">
+  <div id="accessCard">
+    <h2 style="margin-top:0">🔒 Acesso ao convênio</h2>
+    <p class="muted">Esta área é destinada a pessoas autorizadas a cadastrar clientes e registrar pagamentos.</p>
+    <label for="accessPassword">Senha de acesso</label>
+    <input id="accessPassword" type="password" placeholder="Digite a senha" autocomplete="current-password">
+    <button onclick="unlockConvenio()" style="width:100%">Entrar</button>
+    <div id="accessError"></div>
+    <p class="muted" style="margin-bottom:0">Senha provisória desta prévia: <b>1234</b>. Não use essa senha no sistema real.</p>
+  </div>
+</div>
+<div id="appContent"><main>
+<header>
+  <div><h1>Boi de Corte</h1><p class="muted">Área administrativa — Clientes e convênio</p></div>
+  <a class="back" href="index.html">Voltar para o caixa</a>
+</header>
+<section id="module-convenio">
+  <h1>Clientes e convênio</h1>
+  <p class="muted">Cadastro de clientes, limite de crédito e recebimento de pagamentos do fiado.</p>
+  <div class="module-grid">
+    <section class="panel">
+      <h3>Cadastro do cliente</h3>
+      <label>Nome do titular da conta</label>
+      <input id="clientName" value="João da Silva" placeholder="Nome completo">
+      <label>Telefone</label>
+      <input id="clientPhone" placeholder="(19) 99999-9999">
+      <label>Limite de crédito (R$)</label>
+      <input id="clientLimit" type="number" min="0" step="0.01" value="500">
+      <div class="summary"><span>Saldo devedor atual</span><b id="clientDebt">R$ 230,00</b></div>
+      <div class="summary"><span>Limite disponível</span><b id="clientAvailable">R$ 270,00</b></div>
+      <div class="pill-note">O titular continua responsável pela conta, mesmo quando outra pessoa realiza a compra.</div>
+    </section>
+    <section class="panel">
+      <h3>Lançar compra no convênio</h3>
+      <label>Quem realizou a compra?</label>
+      <input id="buyerName" placeholder="Ex.: Pedro (filho)">
+      <label>Observação da compra</label>
+      <textarea id="purchaseNote" placeholder="Ex.: Compra realizada pelo filho Pedro, autorizada pelo titular."></textarea>
+      <button class="primary" onclick="alert('Prévia: a compra será vinculada ao titular, com o nome de quem comprou e a observação no histórico e nas duas vias do comprovante.')">Prévia do lançamento</button>
+      <p class="muted">Na versão integrada, o limite será conferido antes de autorizar a compra.</p>
+    </section>
+  </div>
+  <section class="panel">
+    <h3>Receber pagamento de dívida</h3>
+    <p class="muted">O sistema sugere primeiro as compras mais antigas, mas você pode escolher outras.</p>
+    <div class="credit-row"><span><b>Compra #001 — 02/12/2026</b><small>Saldo: R$ 50,00</small></span><label><input type="checkbox" class="debt-choice" checked> Selecionar</label></div>
+    <div class="credit-row"><span><b>Compra #002 — 05/12/2026</b><small>Saldo: R$ 80,00</small></span><label><input type="checkbox" class="debt-choice" checked> Selecionar</label></div>
+    <div class="credit-row"><span><b>Compra #003 — 08/12/2026</b><small>Saldo: R$ 100,00</small></span><label><input type="checkbox" class="debt-choice"> Selecionar</label></div>
+    <label>Valor recebido (R$)</label>
+    <input id="receivedDebt" type="number" min="0" step="0.01" value="100">
+    <label>Forma de pagamento</label>
+    <select id="debtMethod"><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select>
+    <div class="summary"><span>Compras selecionadas</span><b id="selectedDebts">2 compras</b></div>
+    <button class="primary" onclick="alert('Prévia: o pagamento será distribuído entre as compras selecionadas. A gravação real será ligada ao banco de dados na etapa de integração.')">Simular recebimento</button>
+  </section>
+  <p class="pill-note"><b>Importante:</b> esta é uma prévia visual/interativa. A senha 1234 é apenas uma demonstração, não oferece segurança real. Ainda não grava clientes, compras ou pagamentos. Na versão definitiva, o acesso será validado no servidor, com senha individual e permissões.</p>
+</section>
+
+</main></div>
+<script>
+function unlockConvenio(){
+  const value=document.getElementById('accessPassword').value;
+  if(value==='1234'){
+    document.getElementById('accessGate').style.display='none';
+    document.getElementById('appContent').style.display='block';
+  }else{
+    document.getElementById('accessError').textContent='Senha incorreta. Tente novamente.';
+  }
+}
+document.getElementById('accessPassword').addEventListener('keydown',e=>{if(e.key==='Enter')unlockConvenio()});
+
+function fmt(v){return Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});}
+document.querySelectorAll('.debt-choice').forEach(x=>x.addEventListener('change',()=>{
+ const n=[...document.querySelectorAll('.debt-choice')].filter(y=>y.checked).length;
+ document.getElementById('selectedDebts').textContent=n+' compra(s)';
+}));
+document.getElementById('clientLimit').addEventListener('input',()=>{
+ const limit=Number(document.getElementById('clientLimit').value||0);
+ const debt=230;
+ document.getElementById('clientAvailable').textContent=fmt(Math.max(0,limit-debt));
+});
+</script></body></html>
