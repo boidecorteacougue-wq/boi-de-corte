@@ -10,14 +10,31 @@ let cart=[],pays=[];const fmt=n=>n.toLocaleString('pt-BR',{style:'currency',curr
 function addProduct(p){let x=cart.find(a=>a.code===p.code);if(x)x.qty++;else cart.push({code:p.code,name:p.name,price:p.price,unit:p.unit,qty:1});draw();document.getElementById('search').value='';document.getElementById('results').style.display='none';document.getElementById('code').focus()}
 let scanTimer=null, lastScanValue='';
 function processCode(showMessage=true){
-  const c=document.getElementById('code'),v=c.value.replace(/\\s+/g,'').trim();
+  const c=document.getElementById('code'),v=c.value.replace(/\s+/g,'').trim();
   if(!v || v===lastScanValue)return;
   lastScanValue=v;
+  // Etiqueta variável observada: 20 + código do produto (5 dígitos) + total em centavos (5 dígitos) + dígito verificador.
+  if(/^20\d{11}$/.test(v)){
+    const productCode=String(parseInt(v.slice(2,7),10));
+    const cents=parseInt(v.slice(7,12),10);
+    const totalLabel=cents/100;
+    let p=catalog.find(x=>String(x.code).trim()===productCode);
+    if(productCode==='0') p=catalog.find(x=>String(x.code).trim()==='0') || {code:'0',name:'DIVERSOS (PROMOÇÃO)',price:0,unit:'KG',category:'Carnes - promoção'};
+    if(p && Number.isFinite(totalLabel) && totalLabel>0){
+      cart.push({code:p.code+'-ETQ-'+Date.now(),name:p.name+' (etiqueta)',price:totalLabel,unit:'ETQ',qty:1});
+      draw(); c.value=''; lastScanValue='';
+      const note=document.getElementById('scanNote');
+      note.textContent='Etiqueta reconhecida: '+p.name+' — total da etiqueta R$ '+totalLabel.toFixed(2).replace('.',',');
+      note.style.display='block';
+      document.getElementById('search').focus();
+      return;
+    }
+  }
   const p=catalog.find(x=>String(x.code).trim().toLowerCase()===v.toLowerCase());
   if(p){addProduct(p);c.value='';lastScanValue='';}
   else if(showMessage){
     const note=document.getElementById('scanNote');
-    note.textContent='Leitura recebida: '+v+'. Código completo capturado, mas o padrão da etiqueta da balança ainda precisa ser configurado.';
+    note.textContent='Código completo recebido: '+v+'. Não reconheci o formato da etiqueta. Nenhum item foi lançado.';
     note.style.display='block';
   }
 }
