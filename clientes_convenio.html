@@ -18,6 +18,20 @@ button.secondary,.back{background:#e9e2d7;color:#51483d}.back{text-decoration:no
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #eee;font-size:14px}th{color:#756e64;font-size:12px}
 .empty{text-align:center;color:#82796e;padding:24px}.client-actions{display:flex;gap:6px;flex-wrap:wrap}.client-actions button{padding:7px 10px;font-size:12px}
 @media(max-width:760px){body{padding:14px}.grid{grid-template-columns:1fr}.table-wrap{overflow-x:auto}}
+
+@media print{
+ body *{visibility:hidden!important}
+ #paymentReceipt,#paymentReceipt *{visibility:visible!important}
+ #paymentReceipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:8mm;color:#000;background:#fff;font-family:Arial,sans-serif}
+ #paymentReceipt h1{font-size:20px;text-align:center;margin:0 0 4px}
+ #paymentReceipt h2{font-size:16px;text-align:center;margin:0 0 14px}
+ #paymentReceipt .line{border-top:1px dashed #555;margin:10px 0}
+ #paymentReceipt p{margin:5px 0;font-size:12px}
+ #paymentReceipt .total{font-size:18px;font-weight:bold}
+ #paymentReceipt .sign{margin-top:35px;text-align:center;font-size:11px}
+ @page{size:80mm auto;margin:4mm}
+}
+#paymentReceipt{display:none}
 </style>
 </head>
 <body><main>
@@ -64,6 +78,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 </section>
 <p class="notice"><b>Atenção:</b> esta é uma prévia para testar o cadastro na tela. Os cadastros ficam salvos neste navegador e neste computador, mesmo se você fechar a página. Ainda não são compartilhados com outros computadores/celulares e não substituem um banco de dados com backup. Compras e pagamentos também ficam salvos neste navegador. Ainda não há sincronização online, backup automático ou proteção de servidor.</p>
 </main>
+<div id="paymentReceipt" aria-hidden="true"></div>
 <script>
 const STORAGE_KEY='boiDeCorte_clientes_convenio_v1';
 let clients=[];
@@ -128,6 +143,31 @@ document.getElementById('clientRows').addEventListener('click',e=>{
  if(e.target.dataset.edit){editingId=id;document.getElementById('clientName').value=c.name;document.getElementById('clientPhone').value=c.phone;document.getElementById('clientLimit').value=c.limit;document.getElementById('formTitle').textContent='Editar cliente';document.getElementById('saveClient').textContent='Salvar alterações';window.scrollTo({top:0,behavior:'smooth'});}
  if(e.target.dataset.delete){if(confirm('Excluir '+c.name+' desta prévia?')){clients.splice(clients.indexOf(c),1);saveClients();render();}}
 });
+
+function printPaymentReceipt(client,payment,previousDebt){
+ const date=new Date(payment.date);
+ const dateText=date.toLocaleDateString('pt-BR')+' '+date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+ const rows=(payment.allocations||[]).map(a=>`<p>Compra de ${new Date(a.date).toLocaleDateString('pt-BR')} — abatido ${money(a.applied)}${a.remaining>0?` (restante ${money(a.remaining)})`:' — quitada'}</p>`).join('');
+ const el=document.getElementById('paymentReceipt');
+ el.innerHTML=`<h1>BOI DE CORTE</h1><h2>COMPROVANTE DE PAGAMENTO</h2>
+ <div class="line"></div>
+ <p><b>Cliente:</b> ${escapeHtml(client.name)}</p>
+ <p><b>Data:</b> ${dateText}</p>
+ <p><b>Forma de pagamento:</b> ${escapeHtml(payment.method)}</p>
+ <div class="line"></div>
+ <p class="total">VALOR RECEBIDO: ${money(payment.amount)}</p>
+ <p><b>Saldo anterior:</b> ${money(previousDebt)}</p>
+ <p><b>Saldo após pagamento:</b> ${money(payment.balanceAfter)}</p>
+ <div class="line"></div>
+ <p><b>Compras abatidas:</b></p>${rows||'<p>Pagamento registrado na conta do cliente.</p>'}
+ <div class="line"></div>
+ <p>Guarde este comprovante.</p>
+ <div class="sign">________________________________<br>Assinatura / responsável</div>`;
+ el.style.display='block';
+ window.print();
+ el.style.display='none';
+}
+
 document.getElementById('paymentClient').addEventListener('change',renderOpenPurchases);
 document.getElementById('receivePayment').addEventListener('click',()=>{
  const id=Number(document.getElementById('paymentClient').value);
@@ -137,16 +177,31 @@ document.getElementById('receivePayment').addEventListener('click',()=>{
  if(!c){fb.textContent='Selecione um cliente.';return;}
  if(amount<=0){fb.textContent='Informe um valor recebido maior que zero.';return;}
  const selected=[...document.querySelectorAll('.purchase-check:checked')].map(x=>Number(x.value));
- const open=(c.purchases||[]).filter(p=>selected.includes(p.id)).sort((a,b)=>a.createdAt-b.createdAt);
+ const open=(c.purchases||[]).filter(p=>selected.includes(p.id)&&p.amount-p.paid>0.001).sort((a,b)=>a.createdAt-b.createdAt);
  if(!open.length){fb.textContent='Selecione pelo menos uma compra em aberto.';return;}
  const total=open.reduce((sum,p)=>sum+(p.amount-p.paid),0);
  if(amount>total+0.001){fb.textContent='O valor recebido é maior que o total das compras selecionadas ('+money(total)+'). Selecione outras compras ou ajuste o valor.';return;}
+ const previousDebt=Number(c.debt||0);
+ const paymentDate=Date.now();
+ const allocations=[];
  let remaining=amount;
- open.forEach(p=>{const due=p.amount-p.paid;const applied=Math.min(due,remaining);p.paid=Number((p.paid+applied).toFixed(2));remaining=Number((remaining-applied).toFixed(2));});
+ open.forEach(p=>{
+  const due=Number((p.amount-p.paid).toFixed(2));
+  const applied=Number(Math.min(due,remaining).toFixed(2));
+  if(applied>0){allocations.push({purchaseId:p.id,date:p.createdAt,original:p.amount,applied,remaining:Number((due-applied).toFixed(2)),buyer:p.buyer||'Titular',note:p.note||''});}
+  p.paid=Number((p.paid+applied).toFixed(2));
+  remaining=Number((remaining-applied).toFixed(2));
+ });
  c.debt=Math.max(0,Number((c.debt-amount).toFixed(2)));
+ if(!Array.isArray(c.payments))c.payments=[];
+ const payment={id:paymentDate,amount:Number(amount.toFixed(2)),method:document.getElementById('debtMethod').value,date:paymentDate,allocations,balanceAfter:c.debt};
+ c.payments.push(payment);
  saveClients();render();
  document.getElementById('receivedDebt').value='';
- fb.textContent='Pagamento de '+money(amount)+' registrado para '+c.name+' via '+document.getElementById('debtMethod').value+'. Saldo devedor restante: '+money(c.debt)+'.';
+ fb.textContent='Pagamento de '+money(amount)+' registrado para '+c.name+' via '+payment.method+'. Saldo devedor restante: '+money(c.debt)+'.';
+ if(confirm('Pagamento registrado! Deseja imprimir o comprovante de pagamento?')){
+  printPaymentReceipt(c,payment,previousDebt);
+ }
 });
 render();
 </script></body></html>
