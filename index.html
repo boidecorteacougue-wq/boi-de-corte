@@ -98,13 +98,13 @@
    <h3>Fechamento diário</h3>
    <div class="report-inputs">
     <div><label for="closeDate">Data</label><input type="date" id="closeDate"></div>
-    <div><label for="openingFloat">Fundo de troco inicial (R$)</label><input type="number" min="0" step="0.01" id="openingFloat" placeholder="Valor colocado na abertura"></div>
-    <div><label for="countedCash">Dinheiro contado na gaveta (R$)</label><input type="number" min="0" step="0.01" id="countedCash" placeholder="Ex.: 850,00"></div>
+    <div><label for="openingFloat">Fundo de troco inicial (R$)</label><input type="text" inputmode="numeric" id="openingFloat" placeholder="Digite o valor, ex.: 85000" oninput="maskMoneyField(this);renderDailyReport()"></div>
+    <div><label for="countedCash">Dinheiro contado na gaveta (R$)</label><input type="text" inputmode="numeric" id="countedCash" placeholder="Digite o valor, ex.: 85000" oninput="maskMoneyField(this);renderDailyReport()"></div>
    </div>
    
    <div class="report-inputs no-print" style="margin-top:12px">
     <div><label for="moveType">Movimentação</label><select id="moveType"><option value="Sangria">Sangria / saída</option><option value="Suprimento">Suprimento / entrada</option></select></div>
-    <div><label for="moveAmount">Valor (R$)</label><input type="number" min="0" step="0.01" id="moveAmount" placeholder="0,00"></div>
+    <div><label for="moveAmount">Valor (R$)</label><input type="text" inputmode="numeric" id="moveAmount" placeholder="Digite o valor" oninput="maskMoneyField(this)"></div>
     <div><label for="moveReason">Motivo</label><select id="moveReason"><option>Pagamento de fornecedor</option><option>Compra para a loja</option><option>Outra despesa</option><option>Outros</option></select></div>
     <div style="display:flex;align-items:end"><button class="primary" onclick="addCashMovement()">Registrar movimentação</button></div>
    </div>
@@ -311,16 +311,30 @@ function rangeReport(start,end){
    totalSales:sumBy(sales,s=>s.total),salesCount:sales.length,
    cashExpected:supplies+cashSales+debtCash-withdrawals};
 }
-function reportRows(r,includeDrawer){
+function moneyFieldValue(el){
+ const digits=String(el?.value||'').replace(/\D/g,'');
+ return digits?Number(digits)/100:0;
+}
+function maskMoneyField(el){
+ const digits=String(el.value||'').replace(/\D/g,'');
+ if(!digits){el.value='';return;}
+ const value=Number(digits)/100;
+ el.value=value.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function reportRows(r,includeDrawer,openingProvided=false){
+ const receivedSales=r.cashSales+r.pixSales+r.debit+r.credit;
  let rows=[
   ['Quantidade de vendas',String(r.salesCount)],
-  ['Total geral vendido',fmt(r.totalSales)],
-  ['Dinheiro nas vendas',fmt(r.cashSales)],
-  ['Pix nas vendas',fmt(r.pixSales)],
+  ['Total vendido e recebido',fmt(receivedSales)],
+  ['Total em dinheiro',fmt(r.cashSales)],
+  ['Total em Pix',fmt(r.pixSales)],
+  ['Total em cartões',fmt(r.debit+r.credit)],
+  ['Total vendido em convênio (não recebido)',fmt(r.creditSales)],
+  ['Total geral vendido',fmt(r.totalSales)]
+ ];
+ let details=[
   ['Cartão de débito',fmt(r.debit)],
   ['Cartão de crédito',fmt(r.credit)],
-  ['Total em cartões',fmt(r.debit+r.credit)],
-  ['Convênio vendido (a receber)',fmt(r.creditSales)],
   ['Recebimentos de dívidas — dinheiro',fmt(r.debtCash)],
   ['Recebimentos de dívidas — Pix',fmt(r.debtPix)],
   ['Recebimentos de dívidas — cartão',fmt(r.debtCard)],
@@ -328,24 +342,32 @@ function reportRows(r,includeDrawer){
   ['Suprimentos (entrada de dinheiro)',fmt(r.supplies)],
   ['Sangrias (saída de dinheiro)',fmt(r.withdrawals)]
  ];
+ let html='<h4>Resumo do movimento</h4><div class="report-grid">'+rows.map(x=>`<div class="report-card"><span class="muted">${x[0]}</span><strong>${x[1]}</strong></div>`).join('')+'</div><h4 style="margin-top:18px">Detalhamento do caixa</h4><div class="report-grid">'+details.map(x=>`<div class="report-card"><span class="muted">${x[0]}</span><strong>${x[1]}</strong></div>`).join('')+'</div>';
  if(includeDrawer){
-  rows.push(['Dinheiro esperado na gaveta',fmt(r.cashExpected)]);
-  const counted=Number(document.getElementById('countedCash').value||0);
-  rows.push(['Dinheiro contado',fmt(counted)]);
-  rows.push(['Diferença',fmt(counted-r.cashExpected)]);
+  const countedText=document.getElementById('countedCash').value.trim();
+  const counted=moneyFieldValue(document.getElementById('countedCash'));
+  const openingText=document.getElementById('openingFloat').value.trim();
+  const rowsDrawer=[];
+  if(openingProvided)rowsDrawer.push(['Fundo de troco informado',fmt(r.openingFloat)]);
+  rowsDrawer.push(['Dinheiro esperado na gaveta',fmt(r.cashExpected)]);
+  if(countedText)rowsDrawer.push(['Dinheiro contado',fmt(counted)]);
+  if(openingProvided && countedText)rowsDrawer.push(['Diferença',fmt(counted-r.cashExpected)]);
+  html+='<h4 style="margin-top:18px">Conferência física</h4><div class="report-grid">'+rowsDrawer.map(x=>`<div class="report-card"><span class="muted">${x[0]}</span><strong>${x[1]}</strong></div>`).join('')+'</div>';
  }
- return '<div class="report-grid">'+rows.map((x,i)=>`<div class="report-card"><span class="muted">${x[0]}</span><strong>${x[1]}</strong></div>`).join('')+'</div>';
+ return html;
 }
 function renderDailyReport(){
  const d=document.getElementById('closeDate').value||dateKey(Date.now());
  const start=new Date(d+'T00:00:00').getTime(),end=start+86400000;
  const r=rangeReport(start,end);
- const counted=Number(document.getElementById('countedCash').value||0);
- const floatValue=Number(document.getElementById('openingFloat').value||localStorage.getItem('boiDeCorte_fundo_troco_'+d)||0);
- localStorage.setItem('boiDeCorte_fundo_troco_'+d,String(floatValue));
- r.supplies+=floatValue;
- r.cashExpected+=floatValue;
- document.getElementById('dailyReportContent').innerHTML='<h4>Movimento de '+fmtDateKey(d)+'</h4><div class="report-card"><span class="muted">Fundo de troco informado</span><strong>'+fmt(floatValue)+'</strong></div>'+reportRows(r,true);
+ const openingText=document.getElementById('openingFloat').value.trim();
+ const openingProvided=openingText.length>0;
+ const floatValue=moneyFieldValue(document.getElementById('openingFloat'));
+ if(openingProvided)localStorage.setItem('boiDeCorte_fundo_troco_'+d,String(floatValue));
+ else localStorage.removeItem('boiDeCorte_fundo_troco_'+d);
+ r.openingFloat=floatValue;
+ r.cashExpected=floatValue+r.cashSales+r.debtCash+r.supplies-r.withdrawals;
+ document.getElementById('dailyReportContent').innerHTML='<h4>BOI DE CORTE — RELATÓRIO</h4><div class="muted" style="margin-bottom:12px">Movimento de '+fmtDateKey(d)+'</div>'+reportRows(r,true,openingProvided);
 }
 function renderMonthlyReport(){
  const m=document.getElementById('monthSelect').value;if(!m)return;
@@ -373,7 +395,7 @@ function printReport(id){
  w.document.close();w.focus();w.print();
 }
 function addCashMovement(){
- const type=document.getElementById('moveType').value,amount=Number(document.getElementById('moveAmount').value||0);
+ const type=document.getElementById('moveType').value,amount=moneyFieldValue(document.getElementById('moveAmount'));
  const reason=document.getElementById('moveReason').value;
  if(amount<=0){alert('Informe um valor válido.');return;}
  saveCashMove(type,amount,reason);
