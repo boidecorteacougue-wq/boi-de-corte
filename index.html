@@ -282,26 +282,51 @@ function printSaleReceipt(creditInfo){
   <div class="line"><b>TOTAL DA VENDA</b><b>${fmt(totalValue)}</b></div>
   <h4>PAGAMENTOS</h4>${breakdown}
   ${isCredit?`<hr><div class="line"><b>VALOR LANÇADO NO CONVÊNIO</b><b>${fmt(creditInfo.creditAmount)}</b></div><div class="line"><b>SALDO DEVEDOR ATUALIZADO</b><b>${fmt(creditInfo.debt)}</b></div>`:''}
-  ${shop?'<p class="signature">Assinatura do responsável: __________________________</p>':'<p class="center">Obrigado pela preferência!</p>'}
+  ${shop?'<div class="signature"><p>Assinatura do responsável:</p><div class="signature-space"></div><div class="signature-line"></div></div>':'<p class="center">Obrigado pela preferência!</p>'}
  </section>`;
- const copies=isCredit?copy('VIA DO AÇOUGUE — ASSINAR',true)+copy('VIA DO CLIENTE',false):copy('VIA DO CLIENTE',false);
- const frame=document.createElement('iframe');
- frame.style.position='fixed';frame.style.right='0';frame.style.bottom='0';frame.style.width='0';frame.style.height='0';frame.style.border='0';
- document.body.appendChild(frame);
- const doc=frame.contentWindow.document;
- doc.open();
- doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Comprovante Boi de Corte</title><style>
- @page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px Arial;color:#000;margin:0}
- .receipt{width:72mm;padding:2mm 0;page-break-after:always}.receipt:last-child{page-break-after:auto}
+ const jobs=isCredit?[
+   copy('VIA DO AÇOUGUE — ASSINAR',true),
+   copy('VIA DO CLIENTE',false)
+ ]:[copy('VIA DO CLIENTE',false)];
+ const css=`@page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px Arial;color:#000;margin:0}
+ .receipt{width:72mm;padding:2mm 0}
  h2,h3,h4,p{margin:5px 0}h2{text-align:center;font-size:18px}h3{text-align:center;font-size:14px}
  .center{text-align:center}.line,.item{display:flex;justify-content:space-between;gap:8px;margin:5px 0}
  .item{align-items:flex-start}.item span{max-width:48mm}.item small{font-size:10px}
- hr{border:0;border-top:1px dashed #000;margin:8px 0}.signature{margin-top:28px;padding-top:8px}
- </style></head><body>${copies}</body></html>`);
- doc.close();
- const cleanup=()=>{setTimeout(()=>frame.remove(),300);};
- frame.contentWindow.onafterprint=cleanup;
- frame.onload=()=>{frame.contentWindow.focus();frame.contentWindow.print();setTimeout(cleanup,60000);};
+ hr{border:0;border-top:1px dashed #000;margin:8px 0}
+ .signature{margin-top:16px;padding-top:8px}
+ .signature p{margin:0 0 3px;font-weight:bold}
+ .signature-space{height:18mm}
+ .signature-line{border-top:1px solid #000;width:92%;margin:0 auto 8px}`;
+ let index=0;
+ const printNext=()=>{
+   if(index>=jobs.length)return;
+   const frame=document.createElement('iframe');
+   frame.style.position='fixed';frame.style.right='0';frame.style.bottom='0';frame.style.width='0';frame.style.height='0';frame.style.border='0';
+   document.body.appendChild(frame);
+   const win=frame.contentWindow;
+   const doc=win.document;
+   doc.open();
+   doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Comprovante Boi de Corte</title><style>${css}</style></head><body>${jobs[index]}</body></html>`);
+   doc.close();
+   let finished=false;
+   const finishJob=()=>{
+     if(finished)return;
+     finished=true;
+     frame.remove();
+     index++;
+     // Cada via é enviada como um trabalho de impressão separado.
+     // Com o corte automático já configurado no driver, a impressora corta ao fim de cada trabalho.
+     setTimeout(printNext,350);
+   };
+   win.onafterprint=finishJob;
+   setTimeout(()=>{
+     try{win.focus();win.print();}catch(e){finishJob();}
+   },250);
+   // Evita travar a sequência se o navegador não disparar afterprint.
+   setTimeout(()=>{if(!finished)finishJob();},120000);
+ };
+ printNext();
 }
 draw();
 
