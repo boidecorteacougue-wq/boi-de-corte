@@ -11,6 +11,16 @@
 #convAccessBox .actions{display:flex;gap:10px}
 #convAccessBox .actions button{flex:1}
 #convAccessError{color:#a33b2b;min-height:20px;font-size:13px}
+
+#creditSaleOverlay{display:none;position:fixed;inset:0;background:rgba(20,20,18,.78);z-index:100000;align-items:center;justify-content:center;padding:18px}
+#creditSaleBox{background:#fffdfa;color:#252522;width:min(480px,100%);padding:24px;border-radius:16px;box-shadow:0 16px 50px rgba(0,0,0,.35)}
+#creditSaleBox h2{margin:0 0 8px}
+#creditSaleBox label{display:block;font-size:13px;font-weight:bold;margin:12px 0 5px}
+#creditSaleBox input,#creditSaleBox select,#creditSaleBox textarea{width:100%;padding:12px;border:1px solid #d6cdbf;border-radius:8px;font:inherit}
+#creditSaleBox textarea{min-height:70px;resize:vertical}
+#creditSaleBox .actions{display:flex;gap:8px;margin-top:16px}
+#creditSaleBox .actions button{flex:1}
+#creditSaleFeedback{font-size:13px;color:#a33b2b;min-height:18px;margin-top:8px}
 </style><header>BOI <span>DE CORTE</span> <small style="float:right;font-weight:normal;letter-spacing:0">CAIXA + CONVÊNIO • PRÉVIA</small></header>
 <div id="convAccessOverlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="convAccessTitle">
  <div id="convAccessBox">
@@ -23,6 +33,26 @@
    <button type="button" class="primary" onclick="confirmConvenioAccess()">Entrar</button>
   </div>
   <p class="muted" style="font-size:12px;margin-bottom:0">Senha provisória desta prévia: 1234. A senha definitiva exigirá autenticação no servidor.</p>
+ </div>
+</div>
+
+<div id="creditSaleOverlay" role="dialog" aria-modal="true" aria-labelledby="creditSaleTitle">
+ <div id="creditSaleBox">
+  <h2 id="creditSaleTitle">Lançar compra no convênio</h2>
+  <p class="muted">Escolha o titular da conta. O valor será lançado como dívida após conferir o limite.</p>
+  <label for="creditSaleClient">Cliente titular *</label>
+  <select id="creditSaleClient"><option value="">Carregando clientes...</option></select>
+  <label for="creditSaleBuyer">Quem realizou a compra?</label>
+  <input id="creditSaleBuyer" placeholder="Ex.: Pedro (filho)">
+  <label for="creditSaleNote">Observação</label>
+  <textarea id="creditSaleNote" placeholder="Ex.: Compra realizada pelo filho, autorizada pelo titular."></textarea>
+  <div class="summary"><span>Valor que será lançado no convênio</span><b id="creditSaleAmount">R$ 0,00</b></div>
+  <div class="summary"><span>Limite disponível</span><b id="creditSaleAvailable">—</b></div>
+  <div id="creditSaleFeedback"></div>
+  <div class="actions">
+   <button type="button" class="soft" onclick="closeCreditSale()">Cancelar</button>
+   <button type="button" class="primary" onclick="confirmCreditSale()">Confirmar convênio</button>
+  </div>
  </div>
 </div>
 <main><div style="display:flex;justify-content:flex-end;margin:12px 0"><button type="button" onclick="openConvenioAccess()" style="background:#a9533b;color:white;padding:11px 16px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer">🔒 Convênio — Cadastro e pagamentos</button></div><div id='module-caixa' class='module active'><h1>Frente de caixa</h1><p class="muted">Venda rápida, simples e organizada</p><div class="layout"><section class="panel"><h3>Adicionar produto</h3><div class="scan"><input id="code" placeholder="Passe o leitor USB ou digite o código"><button class="primary" onclick="addByCode()">Adicionar</button></div><p id="scanNote" class="muted hint" style="display:none"></p><div class="searchwrap"><input id="search" placeholder="🔎 Buscar produto pelo nome ou código..." autocomplete="off"><div class="results" id="results"></div></div><p class="muted hint">Pesquise pelo nome, código ou use o leitor USB. Clique no resultado para adicionar à venda.</p><div style="overflow:auto"><table><thead><tr><th>Produto</th><th>Preço</th><th>Qtd.</th><th>Total</th><th></th></tr></thead><tbody id="items"><tr><td colspan="5" class="empty">Nenhum produto adicionado.</td></tr></tbody></table></div><p class="muted" id="count"></p></section><aside class="panel"><h3>Resumo da venda</h3><div class="summary"><span>Subtotal</span><b id="sub">R$ 0,00</b></div><div class="field"><label>Desconto</label><div class="discount"><input id="disc" type="number" min="0" value="0" oninput="draw()"><select id="dtype" onchange="draw()"><option value="R$">R$</option><option value="%">%</option></select></div></div><div class="summary"><span>Desconto aplicado</span><b id="off">R$ 0,00</b></div><div class="totalbox">TOTAL A PAGAR<div class="total" id="total">R$ 0,00</div></div><h4>Formas de pagamento (misto permitido)</h4><div class="grid"><button class="pay" onclick="pay(this,'Dinheiro')">Dinheiro</button><button class="pay" onclick="pay(this,'Pix')">Pix</button><button class="pay" onclick="pay(this,'Cartão')">Cartão</button><button class="pay" onclick="pay(this,'Convênio')">Convênio</button></div><div id="payments"></div><button class="soft" onclick="clearAll()">Limpar venda</button><button class="primary finish" onclick="finish()">Finalizar venda</button><p class="muted">Atalhos: F2 leitor • F3 dinheiro • F4 cartão • F5 Pix • F6 convênio (preenchem o total) • F10 finalizar. Para pagamento misto, selecione as formas nos botões e informe cada valor.</p><p class="muted">Prévia interativa. Ainda não grava vendas, baixa estoque nem imprime recibos.</p></aside></div></div>
@@ -136,7 +166,67 @@ document.addEventListener('keydown',e=>{
 })
 function setPaymentValue(i,el){let digits=el.value.replace(/\D/g,'');let cents=Number(digits||0);pays[i].v=cents/100;el.value=moneyInput(pays[i].v);el.setSelectionRange(el.value.length,el.value.length)}
 function clearAll(){cart=[];pays=[];document.getElementById('disc').value=0;document.querySelectorAll('.pay').forEach(b=>b.classList.remove('active'));document.getElementById('payments').innerHTML='';draw()}
-function finish(){if(!cart.length)return alert('Adicione produtos.');let sum=pays.reduce((s,x)=>s+x.v,0);if(!pays.length||Math.abs(sum-total())>.01)return alert('Selecione os pagamentos e confira se a soma é igual ao total.');alert('Prévia conferida! A gravação, convênio, estoque e impressão serão integrados na próxima etapa.')}
+
+function finish(){
+ if(!cart.length)return alert('Adicione produtos.');
+ let sum=pays.reduce((s,x)=>s+x.v,0);
+ if(!pays.length||Math.abs(sum-total())>.01)return alert('Selecione os pagamentos e confira se a soma é igual ao total.');
+ const credit=pays.filter(x=>x.n==='Convênio').reduce((s,x)=>s+x.v,0);
+ if(credit>0){openCreditSale(credit);return;}
+ alert('Pagamento conferido. A gravação geral da venda, estoque e impressão ainda será integrada.');
+}
+function loadCreditClients(){
+ const key='boiDeCorte_clientes_convenio_v1';
+ let list=[];
+ try{list=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(list))list=[];}catch(e){list=[];}
+ return list;
+}
+function openCreditSale(amount){
+ const overlay=document.getElementById('creditSaleOverlay');
+ const select=document.getElementById('creditSaleClient');
+ const clients=loadCreditClients();
+ select.innerHTML='<option value="">Selecione o cliente</option>';
+ clients.forEach(c=>{const op=document.createElement('option');op.value=c.id;op.textContent=c.name+' — disponível '+fmt(Math.max(0,Number(c.limit||0)-Number(c.debt||0)));select.appendChild(op);});
+ document.getElementById('creditSaleAmount').textContent=fmt(amount);
+ document.getElementById('creditSaleAvailable').textContent='Selecione um cliente';
+ document.getElementById('creditSaleFeedback').textContent=clients.length?'':'Nenhum cliente cadastrado. Cadastre primeiro na área de convênio.';
+ document.getElementById('creditSaleBuyer').value='';
+ document.getElementById('creditSaleNote').value='';
+ overlay.dataset.amount=String(amount);
+ overlay.style.display='flex';
+ select.onchange=()=>{
+   const c=clients.find(x=>String(x.id)===select.value);
+   document.getElementById('creditSaleAvailable').textContent=c?fmt(Math.max(0,Number(c.limit||0)-Number(c.debt||0))):'Selecione um cliente';
+ };
+}
+function closeCreditSale(){document.getElementById('creditSaleOverlay').style.display='none';}
+function confirmCreditSale(){
+ const key='boiDeCorte_clientes_convenio_v1';
+ let clients=loadCreditClients();
+ const select=document.getElementById('creditSaleClient');
+ const c=clients.find(x=>String(x.id)===select.value);
+ const amount=Number(document.getElementById('creditSaleOverlay').dataset.amount||0);
+ const feedback=document.getElementById('creditSaleFeedback');
+ if(!c){feedback.textContent='Selecione o cliente titular da conta.';return;}
+ const available=Number(c.limit||0)-Number(c.debt||0);
+ if(amount<=0){feedback.textContent='Valor de convênio inválido.';return;}
+ if(amount>available+0.001){feedback.textContent='Compra não autorizada. Limite disponível: '+fmt(Math.max(0,available))+'.';return;}
+ if(!Array.isArray(c.purchases))c.purchases=[];
+ const now=Date.now();
+ c.purchases.push({
+   id:now,amount:Number(amount.toFixed(2)),paid:0,buyer:document.getElementById('creditSaleBuyer').value.trim(),
+   note:document.getElementById('creditSaleNote').value.trim(),
+   createdAt:now,source:'frente-caixa',
+   items:cart.map(x=>({code:x.code,name:x.name,price:x.price,qty:x.qty,total:Number((x.price*x.qty).toFixed(2))}))
+ });
+ c.debt=Number((Number(c.debt||0)+amount).toFixed(2));
+ try{localStorage.setItem(key,JSON.stringify(clients));}
+ catch(e){feedback.textContent='Não foi possível salvar. A venda não foi lançada no convênio.';return;}
+ closeCreditSale();
+ alert('Compra lançada no convênio de '+c.name+'! Valor: '+fmt(amount)+'. Novo saldo devedor: '+fmt(c.debt)+'.');
+ clearAll();
+}
+
 draw();
 
 function showModule(name,btn){
