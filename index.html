@@ -24,6 +24,11 @@
 
 @media print{body>*{display:none!important}#receiptPrint{display:block!important}}
 #receiptPrint{display:none}
+
+.payment-status{margin:10px 0;padding:10px;border-radius:8px;background:#f3eee5;color:#4a3529;font-weight:600}
+.payment-status.change{background:#e7f4e8;color:#21652b}
+.payment-status.ok{background:#e7f4e8;color:#21652b}
+.payment-status.error{background:#fde8e7;color:#9d2520}
 </style><header>BOI <span>DE CORTE</span> <small style="float:right;font-weight:normal;letter-spacing:0">CAIXA + CONVÊNIO • PRÉVIA</small></header>
 <div id="convAccessOverlay" style="display:none" role="dialog" aria-modal="true" aria-labelledby="convAccessTitle">
  <div id="convAccessBox">
@@ -139,7 +144,17 @@ search.addEventListener('focus',showSearch);
 document.addEventListener('click',e=>{if(!e.target.closest('.searchwrap'))results.style.display='none'});
 function sub(){return cart.reduce((s,x)=>s+x.price*x.qty,0)}function total(){let s=sub(),v=Math.max(0,+document.getElementById('disc').value||0),o=document.getElementById('dtype').value==='%'?s*v/100:v;return Math.max(0,s-Math.min(s,o))}
 function draw(){let el=document.getElementById('items');el.innerHTML=cart.length?cart.map((x,i)=>`<tr><td><b>${x.name}</b><div class="muted">Cód. ${x.code}</div></td><td>${fmt(x.price)}</td><td><input style="width:65px;padding:6px" type="number" min=".001" step=".001" value="${x.qty}" onchange="cart[${i}].qty=+this.value||1;draw()"></td><td>${fmt(x.price*x.qty)}</td><td><button class="remove" onclick="cart.splice(${i},1);draw()">✕</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Nenhum produto adicionado.</td></tr>';let o=sub()-total();document.getElementById('sub').textContent=fmt(sub());document.getElementById('off').textContent=fmt(o);document.getElementById('total').textContent=fmt(total());document.getElementById('count').textContent=cart.length+' produto(s) na venda'}
-function renderPayments(){document.getElementById('payments').innerHTML=pays.map((x,i)=>`<div class="field"><label>${x.n} — valor</label><input type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${moneyInput(x.v)}" oninput="setPaymentValue(${i},this)"></div>`).join('')}
+function renderPayments(){
+ const sum=pays.reduce((a,x)=>a+Number(x.v||0),0);
+ const cash=pays.filter(x=>x.n==='Dinheiro').reduce((a,x)=>a+Number(x.v||0),0);
+ const hasCash=cash>0;
+ let status='';
+ if(sum<total()-.009) status=`<div class="payment-status"><b>Falta receber: ${fmt(total()-sum)}</b></div>`;
+ else if(sum>total()+.009 && hasCash) status=`<div class="payment-status change"><b>Troco: ${fmt(sum-total())}</b></div>`;
+ else if(sum>total()+.009) status=`<div class="payment-status error"><b>Valor acima do total. O troco só pode sair do dinheiro.</b></div>`;
+ else status=`<div class="payment-status ok"><b>Pagamento completo</b></div>`;
+ document.getElementById('payments').innerHTML=pays.map((x,i)=>`<div class="field"><label>${x.n} — valor</label><input type="text" inputmode="numeric" autocomplete="off" placeholder="R$ 0,00" value="${moneyInput(x.v)}" oninput="setPaymentValue(${i},this)"></div>`).join('')+status;
+}
 function pay(b,n){let i=pays.findIndex(x=>x.n===n);if(i>=0){pays.splice(i,1);b.classList.remove('active')}else{pays.push({n,v:0});b.classList.add('active')}renderPayments()}
 function moneyInput(v){return (Number(v||0)).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function singlePaymentShortcut(name){
@@ -167,13 +182,24 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();finish();
   }
 })
-function setPaymentValue(i,el){let digits=el.value.replace(/\D/g,'');let cents=Number(digits||0);pays[i].v=cents/100;el.value=moneyInput(pays[i].v);el.setSelectionRange(el.value.length,el.value.length)}
+function setPaymentValue(i,el){
+ let digits=el.value.replace(/\D/g,'');let cents=Number(digits||0);
+ pays[i].v=cents/100;
+ const pos=el.selectionStart;
+ renderPayments();
+ const inputs=document.querySelectorAll('#payments input');
+ const current=inputs[i];
+ if(current){current.focus();current.setSelectionRange(current.value.length,current.value.length);}
+}
 function clearAll(){cart=[];pays=[];document.getElementById('disc').value=0;document.querySelectorAll('.pay').forEach(b=>b.classList.remove('active'));document.getElementById('payments').innerHTML='';draw()}
 
 function finish(){
  if(!cart.length)return alert('Adicione produtos.');
  let sum=pays.reduce((s,x)=>s+x.v,0);
- if(!pays.length||Math.abs(sum-total())>.01)return alert('Selecione as formas de pagamento e confira se a soma é igual ao total.');
+ const cash=pays.filter(x=>x.n==='Dinheiro').reduce((s,x)=>s+x.v,0);
+ const change=Math.max(0,sum-total());
+ if(!pays.length||sum<total()-.01)return alert('Ainda falta receber '+fmt(total()-sum)+'.');
+ if(sum>total()+.01&&(!cash||change>cash+.001))return alert('O valor ultrapassa o total. O troco precisa sair do pagamento em dinheiro.');
  if(pays.some(x=>x.v<0))return alert('Confira os valores dos pagamentos.');
  const credit=pays.filter(x=>x.n==='Convênio').reduce((s,x)=>s+x.v,0);
  if(credit>0){openCreditSale(credit);return;}
@@ -237,7 +263,12 @@ function escReceipt(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 function printSaleReceipt(creditInfo){
  const totalValue=total();
  const now=new Date();
- const breakdown=pays.map(x=>`<div class="line"><span>${escReceipt(x.n)}</span><b>${fmt(x.v)}</b></div>`).join('');
+ const paidSum=pays.reduce((a,x)=>a+x.v,0);
+ const change=Math.max(0,paidSum-totalValue);
+ const breakdown=pays.map(x=>{
+  if(x.n==='Dinheiro'&&change>0)return `<div class="line"><span>Dinheiro recebido</span><b>${fmt(x.v)}</b></div><div class="line"><span>Troco</span><b>${fmt(change)}</b></div><div class="line"><span>Dinheiro considerado na venda</span><b>${fmt(x.v-change)}</b></div>`;
+  return `<div class="line"><span>${escReceipt(x.n)}</span><b>${fmt(x.v)}</b></div>`;
+ }).join('');
  const items=cart.map(x=>`<div class="item"><span>${escReceipt(x.name)}<br><small>${x.qty} x ${fmt(x.price)}</small></span><b>${fmt(x.qty*x.price)}</b></div>`).join('');
  const isCredit=!!creditInfo;
  const copy=(label,shop)=>`
@@ -254,18 +285,23 @@ function printSaleReceipt(creditInfo){
   ${shop?'<p class="signature">Assinatura do responsável: __________________________</p>':'<p class="center">Obrigado pela preferência!</p>'}
  </section>`;
  const copies=isCredit?copy('VIA DO AÇOUGUE — ASSINAR',true)+copy('VIA DO CLIENTE',false):copy('VIA DO CLIENTE',false);
- const w=window.open('','_blank','width=420,height=700');
- if(!w){alert('O navegador bloqueou a janela de impressão. Permita pop-ups para este site e tente novamente.');return;}
- w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Comprovante Boi de Corte</title><style>
+ const frame=document.createElement('iframe');
+ frame.style.position='fixed';frame.style.right='0';frame.style.bottom='0';frame.style.width='0';frame.style.height='0';frame.style.border='0';
+ document.body.appendChild(frame);
+ const doc=frame.contentWindow.document;
+ doc.open();
+ doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Comprovante Boi de Corte</title><style>
  @page{size:80mm auto;margin:4mm}*{box-sizing:border-box}body{font:12px Arial;color:#000;margin:0}
  .receipt{width:72mm;padding:2mm 0;page-break-after:always}.receipt:last-child{page-break-after:auto}
  h2,h3,h4,p{margin:5px 0}h2{text-align:center;font-size:18px}h3{text-align:center;font-size:14px}
  .center{text-align:center}.line,.item{display:flex;justify-content:space-between;gap:8px;margin:5px 0}
  .item{align-items:flex-start}.item span{max-width:48mm}.item small{font-size:10px}
  hr{border:0;border-top:1px dashed #000;margin:8px 0}.signature{margin-top:28px;padding-top:8px}
- @media screen{body{padding:10px}.receipt{border:1px dashed #aaa;margin:0 auto 12px}}
- </style></head><body>${copies}<script>window.onload=()=>{window.focus();window.print();};<\/script></body></html>`);
- w.document.close();
+ </style></head><body>${copies}</body></html>`);
+ doc.close();
+ const cleanup=()=>{setTimeout(()=>frame.remove(),300);};
+ frame.contentWindow.onafterprint=cleanup;
+ frame.onload=()=>{frame.contentWindow.focus();frame.contentWindow.print();setTimeout(cleanup,60000);};
 }
 draw();
 
