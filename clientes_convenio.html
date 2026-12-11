@@ -24,7 +24,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 <header><div><h1>Boi de Corte</h1><p class="muted">Área administrativa — Clientes e convênio</p></div><a class="back" href="index.html">Voltar para o caixa</a></header>
 <section class="panel">
 <h2>Clientes e convênio</h2>
-<p class="muted">Cadastre o titular da conta e defina o limite de crédito.</p>
+<p class="muted">Cadastre clientes, consulte saldos e registre pagamentos. As compras no convênio são lançadas diretamente pela frente de caixa.</p>
 <div class="grid">
  <div>
   <h3 id="formTitle">Cadastrar novo cliente</h3>
@@ -51,25 +51,12 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 <div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Telefone</th><th>Limite</th><th>Saldo devedor</th><th>Disponível</th><th>Ações</th></tr></thead><tbody id="clientRows"><tr><td colspan="6" class="empty">Nenhum cliente cadastrado. Preencha o formulário acima para começar.</td></tr></tbody></table></div>
 </section>
 <section class="panel">
-<h3>Lançar compra no convênio</h3>
-<p class="muted">A compra será vinculada ao titular selecionado. O limite será conferido antes do lançamento.</p>
-<label for="purchaseClient">Cliente titular da conta</label><select id="purchaseClient"><option value="">Selecione um cliente</option></select>
-<div class="grid">
- <div><label for="buyerName">Quem realizou a compra?</label><input id="buyerName" placeholder="Ex.: Pedro (filho)"></div>
- <div><label for="purchaseAmount">Valor da compra (R$) *</label><input id="purchaseAmount" type="number" min="0.01" step="0.01" placeholder="Ex.: 45,90"></div>
-</div>
-<label for="purchaseNote">Observação da compra</label>
-<textarea id="purchaseNote" placeholder="Ex.: Compra realizada pelo filho Pedro, autorizada pelo titular."></textarea>
-<div class="actions"><button type="button" id="addPurchase">Lançar compra</button></div>
-<p id="purchaseFeedback" class="muted" aria-live="polite"></p>
-</section>
-<section class="panel">
 <h3>Receber pagamento de dívida</h3>
 <p class="muted">As compras mais antigas serão sugeridas primeiro. Você pode escolher outras compras em aberto.</p>
 <label for="paymentClient">Cliente</label><select id="paymentClient"><option value="">Selecione um cliente</option></select>
 <div id="openPurchases" class="notice">Selecione um cliente para visualizar as compras em aberto.</div>
 <div class="grid">
- <div><label for="receivedDebt">Valor recebido (R$)</label><input id="receivedDebt" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
+ <div><label for="receivedDebt">Valor recebido (R$)</label><input id="receivedDebt" type="text" inputmode="numeric" autocomplete="off" placeholder="Digite somente os números (ex.: 2500 = R$ 25,00)"></div>
  <div><label for="debtMethod">Forma de pagamento</label><select id="debtMethod"><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select></div>
 </div>
 <div class="actions"><button type="button" id="receivePayment">Registrar pagamento</button></div>
@@ -91,6 +78,15 @@ function saveClients(){
  catch(e) { alert('Não foi possível salvar neste navegador. Verifique o espaço disponível ou as configurações do navegador.'); }
 }
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+function parseCents(value){const digits=String(value||'').replace(/\\D/g,'');return digits?Number(digits)/100:0;}
+function formatCentsInput(input){
+ input.addEventListener('input',()=>{
+  const digits=input.value.replace(/\\D/g,'').slice(0,12);
+  input.value=digits?((Number(digits)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})):'';
+ });
+}
+formatCentsInput(document.getElementById('receivedDebt'));
+
 function resetForm(){document.getElementById('clientForm').reset();editingId=null;document.getElementById('formTitle').textContent='Cadastrar novo cliente';document.getElementById('saveClient').textContent='Cadastrar cliente';}
 function render(){
  const body=document.getElementById('clientRows');
@@ -133,30 +129,11 @@ document.getElementById('clientRows').addEventListener('click',e=>{
  if(e.target.dataset.edit){editingId=id;document.getElementById('clientName').value=c.name;document.getElementById('clientPhone').value=c.phone;document.getElementById('clientLimit').value=c.limit;document.getElementById('formTitle').textContent='Editar cliente';document.getElementById('saveClient').textContent='Salvar alterações';window.scrollTo({top:0,behavior:'smooth'});}
  if(e.target.dataset.delete){if(confirm('Excluir '+c.name+' desta prévia?')){clients.splice(clients.indexOf(c),1);saveClients();render();}}
 });
-document.getElementById('addPurchase').addEventListener('click',()=>{
- const id=Number(document.getElementById('purchaseClient').value);
- const c=clients.find(x=>x.id===id);
- const amount=Number(document.getElementById('purchaseAmount').value||0);
- const buyer=document.getElementById('buyerName').value.trim();
- const note=document.getElementById('purchaseNote').value.trim();
- const fb=document.getElementById('purchaseFeedback');
- if(!c){fb.textContent='Selecione o cliente titular da conta.';return;}
- if(amount<=0){fb.textContent='Informe um valor de compra maior que zero.';return;}
- if(amount>c.limit-c.debt+0.001){fb.textContent='Compra não autorizada: o valor ultrapassa o limite disponível de '+money(c.limit-c.debt)+'.';return;}
- if(!Array.isArray(c.purchases))c.purchases=[];
- c.purchases.push({id:Date.now(),amount,paid:0,buyer,note,createdAt:Date.now()});
- c.debt=Number((c.debt+amount).toFixed(2));
- saveClients();render();
- document.getElementById('purchaseAmount').value='';
- document.getElementById('buyerName').value='';
- document.getElementById('purchaseNote').value='';
- fb.textContent='Compra lançada para '+c.name+'. Novo saldo devedor: '+money(c.debt)+'.';
-});
 document.getElementById('paymentClient').addEventListener('change',renderOpenPurchases);
 document.getElementById('receivePayment').addEventListener('click',()=>{
  const id=Number(document.getElementById('paymentClient').value);
  const c=clients.find(x=>x.id===id);
- const amount=Number(document.getElementById('receivedDebt').value||0);
+ const amount=parseCents(document.getElementById('receivedDebt').value);
  const fb=document.getElementById('feedback');
  if(!c){fb.textContent='Selecione um cliente.';return;}
  if(amount<=0){fb.textContent='Informe um valor recebido maior que zero.';return;}
