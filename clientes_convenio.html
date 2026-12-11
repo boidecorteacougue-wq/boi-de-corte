@@ -22,7 +22,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 
 #paymentReceipt{display:none;background:#fff;border:1px solid #d8d0c5;border-radius:12px;padding:16px;margin:18px auto;max-width:520px;color:#222}
 #paymentReceipt .receipt-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-#paymentReceipt .receipt-paper{max-width:300px;margin:0 auto;font-family:Arial,sans-serif}
+#paymentReceipt .receipt-paper{max-width:300px;margin:0 auto;font-family:Arial,sans-serif}\n#paymentReceipt .store-contact{text-align:center;font-size:11px;line-height:1.35;margin:3px 0 8px}
 @media print{
  body *{visibility:hidden!important}
  #paymentReceipt,#paymentReceipt .receipt-paper,#paymentReceipt .receipt-paper *{visibility:visible!important}
@@ -156,7 +156,9 @@ function printPaymentReceipt(client,payment,previousDebt){
  const rows=(payment.allocations||[]).map(a=>`<p>Compra de ${new Date(a.date).toLocaleDateString('pt-BR')} — abatido ${money(a.applied)}${a.remaining>0?` (restante ${money(a.remaining)})`:' — quitada'}</p>`).join('');
  const el=document.getElementById('paymentReceipt');
  el.innerHTML=`<div class="receipt-actions"><b>Pagamento registrado — comprovante pronto</b><button type="button" id="printReceiptButton">Imprimir comprovante</button></div>
- <div class="receipt-paper"><h1>BOI DE CORTE</h1><h2>COMPROVANTE DE PAGAMENTO</h2>
+ <div class="receipt-paper"><h1>BOI DE CORTE</h1>
+ <p class="store-contact">Rua Agudos, 144 — Jardim Santa Helena<br>WhatsApp: (19) 99875-0109</p>
+ <h2>COMPROVANTE DE PAGAMENTO</h2>
  <div class="line"></div>
  <p><b>Cliente:</b> ${escapeHtml(client.name)}</p>
  <p><b>Data:</b> ${dateText}</p>
