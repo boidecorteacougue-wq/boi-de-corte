@@ -51,21 +51,31 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 <div class="table-wrap"><table><thead><tr><th>Cliente</th><th>Telefone</th><th>Limite</th><th>Saldo devedor</th><th>Disponível</th><th>Ações</th></tr></thead><tbody id="clientRows"><tr><td colspan="6" class="empty">Nenhum cliente cadastrado. Preencha o formulário acima para começar.</td></tr></tbody></table></div>
 </section>
 <section class="panel">
-<h3>Movimentações do convênio</h3>
-<p class="muted">Selecione um cliente cadastrado para consultar ou simular recebimento.</p>
-<label for="paymentClient">Cliente</label><select id="paymentClient"><option value="">Selecione um cliente</option></select>
+<h3>Lançar compra no convênio</h3>
+<p class="muted">A compra será vinculada ao titular selecionado. O limite será conferido antes do lançamento.</p>
+<label for="purchaseClient">Cliente titular da conta</label><select id="purchaseClient"><option value="">Selecione um cliente</option></select>
 <div class="grid">
  <div><label for="buyerName">Quem realizou a compra?</label><input id="buyerName" placeholder="Ex.: Pedro (filho)"></div>
- <div><label for="purchaseNote">Observação da compra</label><input id="purchaseNote" placeholder="Ex.: Compra autorizada pelo titular"></div>
+ <div><label for="purchaseAmount">Valor da compra (R$) *</label><input id="purchaseAmount" type="number" min="0.01" step="0.01" placeholder="Ex.: 45,90"></div>
 </div>
+<label for="purchaseNote">Observação da compra</label>
+<textarea id="purchaseNote" placeholder="Ex.: Compra realizada pelo filho Pedro, autorizada pelo titular."></textarea>
+<div class="actions"><button type="button" id="addPurchase">Lançar compra</button></div>
+<p id="purchaseFeedback" class="muted" aria-live="polite"></p>
+</section>
+<section class="panel">
+<h3>Receber pagamento de dívida</h3>
+<p class="muted">As compras mais antigas serão sugeridas primeiro. Você pode escolher outras compras em aberto.</p>
+<label for="paymentClient">Cliente</label><select id="paymentClient"><option value="">Selecione um cliente</option></select>
+<div id="openPurchases" class="notice">Selecione um cliente para visualizar as compras em aberto.</div>
 <div class="grid">
- <div><label for="receivedDebt">Valor recebido (R$)</label><input id="receivedDebt" type="number" min="0" step="0.01" placeholder="0,00"></div>
+ <div><label for="receivedDebt">Valor recebido (R$)</label><input id="receivedDebt" type="number" min="0.01" step="0.01" placeholder="0,00"></div>
  <div><label for="debtMethod">Forma de pagamento</label><select id="debtMethod"><option>Dinheiro</option><option>Pix</option><option>Cartão</option></select></div>
 </div>
-<div class="actions"><button type="button" id="simulatePayment">Simular recebimento</button></div>
+<div class="actions"><button type="button" id="receivePayment">Registrar pagamento</button></div>
 <p id="feedback" class="muted" aria-live="polite"></p>
 </section>
-<p class="notice"><b>Atenção:</b> esta é uma prévia para testar o cadastro na tela. Os cadastros ficam salvos neste navegador e neste computador, mesmo se você fechar a página. Ainda não são compartilhados com outros computadores/celulares e não substituem um banco de dados com backup. A integração com banco de dados e a segurança definitiva serão feitas depois.</p>
+<p class="notice"><b>Atenção:</b> esta é uma prévia para testar o cadastro na tela. Os cadastros ficam salvos neste navegador e neste computador, mesmo se você fechar a página. Ainda não são compartilhados com outros computadores/celulares e não substituem um banco de dados com backup. Compras e pagamentos também ficam salvos neste navegador. Ainda não há sincronização online, backup automático ou proteção de servidor.</p>
 </main>
 <script>
 const STORAGE_KEY='boiDeCorte_clientes_convenio_v1';
@@ -83,16 +93,29 @@ function saveClients(){
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function resetForm(){document.getElementById('clientForm').reset();editingId=null;document.getElementById('formTitle').textContent='Cadastrar novo cliente';document.getElementById('saveClient').textContent='Cadastrar cliente';}
 function render(){
- const body=document.getElementById('clientRows'), select=document.getElementById('paymentClient');
- body.innerHTML='';select.innerHTML='<option value="">Selecione um cliente</option>';
+ const body=document.getElementById('clientRows');
+ const purchaseSelect=document.getElementById('purchaseClient');
+ const paymentSelect=document.getElementById('paymentClient');
+ body.innerHTML='';purchaseSelect.innerHTML='<option value="">Selecione um cliente</option>';paymentSelect.innerHTML='<option value="">Selecione um cliente</option>';
  if(!clients.length){body.innerHTML='<tr><td colspan="6" class="empty">Nenhum cliente cadastrado. Preencha o formulário acima para começar.</td></tr>';return;}
  clients.forEach(c=>{
+  if(!Array.isArray(c.purchases)) c.purchases=[];
   const available=Math.max(0,c.limit-c.debt);
   const tr=document.createElement('tr');
   tr.innerHTML=`<td><b>${escapeHtml(c.name)}</b></td><td>${escapeHtml(c.phone||'—')}</td><td>${money(c.limit)}</td><td>${money(c.debt)}</td><td>${money(available)}</td><td><div class="client-actions"><button type="button" data-edit="${c.id}">Editar</button><button type="button" class="secondary" data-delete="${c.id}">Excluir</button></div></td>`;
   body.appendChild(tr);
-  const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.name;select.appendChild(opt);
+  [purchaseSelect,paymentSelect].forEach(sel=>{const opt=document.createElement('option');opt.value=c.id;opt.textContent=c.name;sel.appendChild(opt);});
  });
+ renderOpenPurchases();
+}
+function renderOpenPurchases(){
+ const id=Number(document.getElementById('paymentClient').value);
+ const area=document.getElementById('openPurchases');
+ const c=clients.find(x=>x.id===id);
+ if(!c){area.textContent='Selecione um cliente para visualizar as compras em aberto.';return;}
+ const open=(c.purchases||[]).filter(p=>p.amount-p.paid>0.001).sort((a,b)=>a.createdAt-b.createdAt);
+ if(!open.length){area.textContent='Este cliente não possui compras em aberto.';return;}
+ area.innerHTML='<b>Selecione quais compras deseja quitar (as mais antigas vêm marcadas):</b>'+open.map((p,i)=>`<label style="display:flex;gap:8px;align-items:flex-start;font-weight:normal;border-bottom:1px solid #e6dfd3;padding:9px 0"><input class="purchase-check" type="checkbox" value="${p.id}" ${i===0?'checked':''} style="width:auto;margin-top:3px"><span><b>${new Date(p.createdAt).toLocaleDateString('pt-BR')}</b> — Compra ${money(p.amount)}<br><small>Quem comprou: ${escapeHtml(p.buyer||'Titular')} • Em aberto: ${money(p.amount-p.paid)}${p.note?' • '+escapeHtml(p.note):''}</small></span></label>`).join('');
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 document.getElementById('clientForm').addEventListener('submit',e=>{
@@ -100,7 +123,7 @@ document.getElementById('clientForm').addEventListener('submit',e=>{
  const name=document.getElementById('clientName').value.trim(),phone=document.getElementById('clientPhone').value.trim(),limit=Number(document.getElementById('clientLimit').value);
  if(!name||!Number.isFinite(limit)||limit<0){alert('Informe o nome e um limite válido.');return;}
  if(editingId!==null){const c=clients.find(x=>x.id===editingId);Object.assign(c,{name,phone,limit});}
- else clients.push({id:Date.now(),name,phone,limit,debt:0});
+ else clients.push({id:Date.now(),name,phone,limit,debt:0,purchases:[]});
  saveClients();resetForm();render();document.getElementById('feedback').textContent='Cadastro salvo neste navegador. Confira o cliente na lista acima.';
 });
 document.getElementById('clearForm').addEventListener('click',resetForm);
@@ -110,12 +133,44 @@ document.getElementById('clientRows').addEventListener('click',e=>{
  if(e.target.dataset.edit){editingId=id;document.getElementById('clientName').value=c.name;document.getElementById('clientPhone').value=c.phone;document.getElementById('clientLimit').value=c.limit;document.getElementById('formTitle').textContent='Editar cliente';document.getElementById('saveClient').textContent='Salvar alterações';window.scrollTo({top:0,behavior:'smooth'});}
  if(e.target.dataset.delete){if(confirm('Excluir '+c.name+' desta prévia?')){clients.splice(clients.indexOf(c),1);saveClients();render();}}
 });
-document.getElementById('simulatePayment').addEventListener('click',()=>{
- const id=Number(document.getElementById('paymentClient').value),amount=Number(document.getElementById('receivedDebt').value||0),c=clients.find(x=>x.id===id);
+document.getElementById('addPurchase').addEventListener('click',()=>{
+ const id=Number(document.getElementById('purchaseClient').value);
+ const c=clients.find(x=>x.id===id);
+ const amount=Number(document.getElementById('purchaseAmount').value||0);
+ const buyer=document.getElementById('buyerName').value.trim();
+ const note=document.getElementById('purchaseNote').value.trim();
+ const fb=document.getElementById('purchaseFeedback');
+ if(!c){fb.textContent='Selecione o cliente titular da conta.';return;}
+ if(amount<=0){fb.textContent='Informe um valor de compra maior que zero.';return;}
+ if(amount>c.limit-c.debt+0.001){fb.textContent='Compra não autorizada: o valor ultrapassa o limite disponível de '+money(c.limit-c.debt)+'.';return;}
+ if(!Array.isArray(c.purchases))c.purchases=[];
+ c.purchases.push({id:Date.now(),amount,paid:0,buyer,note,createdAt:Date.now()});
+ c.debt=Number((c.debt+amount).toFixed(2));
+ saveClients();render();
+ document.getElementById('purchaseAmount').value='';
+ document.getElementById('buyerName').value='';
+ document.getElementById('purchaseNote').value='';
+ fb.textContent='Compra lançada para '+c.name+'. Novo saldo devedor: '+money(c.debt)+'.';
+});
+document.getElementById('paymentClient').addEventListener('change',renderOpenPurchases);
+document.getElementById('receivePayment').addEventListener('click',()=>{
+ const id=Number(document.getElementById('paymentClient').value);
+ const c=clients.find(x=>x.id===id);
+ const amount=Number(document.getElementById('receivedDebt').value||0);
  const fb=document.getElementById('feedback');
- if(!c){fb.textContent='Selecione um cliente primeiro.';return;}
- if(amount<=0){fb.textContent='Informe um valor maior que zero.';return;}
- fb.textContent='Simulação: recebimento de '+money(amount)+' para '+c.name+' por '+document.getElementById('debtMethod').value+'. Nenhum saldo foi alterado porque ainda não há compras/dívidas reais cadastradas.';
+ if(!c){fb.textContent='Selecione um cliente.';return;}
+ if(amount<=0){fb.textContent='Informe um valor recebido maior que zero.';return;}
+ const selected=[...document.querySelectorAll('.purchase-check:checked')].map(x=>Number(x.value));
+ const open=(c.purchases||[]).filter(p=>selected.includes(p.id)).sort((a,b)=>a.createdAt-b.createdAt);
+ if(!open.length){fb.textContent='Selecione pelo menos uma compra em aberto.';return;}
+ const total=open.reduce((sum,p)=>sum+(p.amount-p.paid),0);
+ if(amount>total+0.001){fb.textContent='O valor recebido é maior que o total das compras selecionadas ('+money(total)+'). Selecione outras compras ou ajuste o valor.';return;}
+ let remaining=amount;
+ open.forEach(p=>{const due=p.amount-p.paid;const applied=Math.min(due,remaining);p.paid=Number((p.paid+applied).toFixed(2));remaining=Number((remaining-applied).toFixed(2));});
+ c.debt=Math.max(0,Number((c.debt-amount).toFixed(2)));
+ saveClients();render();
+ document.getElementById('receivedDebt').value='';
+ fb.textContent='Pagamento de '+money(amount)+' registrado para '+c.name+' via '+document.getElementById('debtMethod').value+'. Saldo devedor restante: '+money(c.debt)+'.';
 });
 render();
 </script></body></html>
