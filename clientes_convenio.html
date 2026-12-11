@@ -19,10 +19,16 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 .empty{text-align:center;color:#82796e;padding:24px}.client-actions{display:flex;gap:6px;flex-wrap:wrap}.client-actions button{padding:7px 10px;font-size:12px}
 @media(max-width:760px){body{padding:14px}.grid{grid-template-columns:1fr}.table-wrap{overflow-x:auto}}
 
+
+#paymentReceipt{display:none;background:#fff;border:1px solid #d8d0c5;border-radius:12px;padding:16px;margin:18px auto;max-width:520px;color:#222}
+#paymentReceipt .receipt-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#paymentReceipt .receipt-paper{max-width:300px;margin:0 auto;font-family:Arial,sans-serif}
 @media print{
  body *{visibility:hidden!important}
- #paymentReceipt,#paymentReceipt *{visibility:visible!important}
- #paymentReceipt{display:block!important;position:absolute;left:0;top:0;width:100%;padding:8mm;color:#000;background:#fff;font-family:Arial,sans-serif}
+ #paymentReceipt,#paymentReceipt .receipt-paper,#paymentReceipt .receipt-paper *{visibility:visible!important}
+ #paymentReceipt{display:block!important;position:absolute;left:0;top:0;width:100%;max-width:none;padding:0;border:0;margin:0;color:#000;background:#fff}
+ #paymentReceipt .receipt-actions{display:none!important}
+ #paymentReceipt .receipt-paper{width:72mm;max-width:72mm;margin:0 auto;padding:2mm;color:#000;background:#fff;font-family:Arial,sans-serif}
  #paymentReceipt h1{font-size:20px;text-align:center;margin:0 0 4px}
  #paymentReceipt h2{font-size:16px;text-align:center;margin:0 0 14px}
  #paymentReceipt .line{border-top:1px dashed #555;margin:10px 0}
@@ -149,7 +155,8 @@ function printPaymentReceipt(client,payment,previousDebt){
  const dateText=date.toLocaleDateString('pt-BR')+' '+date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
  const rows=(payment.allocations||[]).map(a=>`<p>Compra de ${new Date(a.date).toLocaleDateString('pt-BR')} — abatido ${money(a.applied)}${a.remaining>0?` (restante ${money(a.remaining)})`:' — quitada'}</p>`).join('');
  const el=document.getElementById('paymentReceipt');
- el.innerHTML=`<h1>BOI DE CORTE</h1><h2>COMPROVANTE DE PAGAMENTO</h2>
+ el.innerHTML=`<div class="receipt-actions"><b>Pagamento registrado — comprovante pronto</b><button type="button" id="printReceiptButton">Imprimir comprovante</button></div>
+ <div class="receipt-paper"><h1>BOI DE CORTE</h1><h2>COMPROVANTE DE PAGAMENTO</h2>
  <div class="line"></div>
  <p><b>Cliente:</b> ${escapeHtml(client.name)}</p>
  <p><b>Data:</b> ${dateText}</p>
@@ -162,10 +169,9 @@ function printPaymentReceipt(client,payment,previousDebt){
  <p><b>Compras abatidas:</b></p>${rows||'<p>Pagamento registrado na conta do cliente.</p>'}
  <div class="line"></div>
  <p>Guarde este comprovante.</p>
- <div class="sign">________________________________<br>Assinatura / responsável</div>`;
+ <div class="sign">________________________________<br>Assinatura / responsável</div></div>`;
  el.style.display='block';
- window.print();
- el.style.display='none';
+ document.getElementById('printReceiptButton').addEventListener('click',()=>window.print());
 }
 
 document.getElementById('paymentClient').addEventListener('change',renderOpenPurchases);
@@ -199,9 +205,7 @@ document.getElementById('receivePayment').addEventListener('click',()=>{
  saveClients();render();
  document.getElementById('receivedDebt').value='';
  fb.textContent='Pagamento de '+money(amount)+' registrado para '+c.name+' via '+payment.method+'. Saldo devedor restante: '+money(c.debt)+'.';
- if(confirm('Pagamento registrado! Deseja imprimir o comprovante de pagamento?')){
-  printPaymentReceipt(c,payment,previousDebt);
- }
+ printPaymentReceipt(c,payment,previousDebt);
 });
 render();
 </script></body></html>
