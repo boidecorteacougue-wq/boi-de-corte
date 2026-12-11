@@ -42,7 +42,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
   <h3>Como vai funcionar</h3>
   <div class="summary"><span>Saldo devedor inicial</span><b>R$ 0,00</b></div>
   <div class="summary"><span>Limite disponível inicial</span><b>Igual ao limite cadastrado</b></div>
-  <div class="notice">O cadastro começa vazio. Depois de cadastrar, o cliente aparecerá na lista abaixo. Esta prévia mantém os cadastros apenas enquanto esta página estiver aberta; ainda não há banco de dados conectado.</div>
+  <div class="notice">O cadastro começa vazio. Depois de cadastrar, o cliente aparecerá na lista abaixo. O cadastro ficará salvo neste navegador. Para usar em outros aparelhos, ainda precisaremos conectar um banco de dados online.</div>
  </div>
 </div>
 </section>
@@ -65,11 +65,21 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px
 <div class="actions"><button type="button" id="simulatePayment">Simular recebimento</button></div>
 <p id="feedback" class="muted" aria-live="polite"></p>
 </section>
-<p class="notice"><b>Atenção:</b> esta é uma prévia para testar o cadastro na tela. Os dados não são salvos permanentemente nem compartilhados com outros dispositivos. A integração com banco de dados e a segurança definitiva serão feitas depois.</p>
+<p class="notice"><b>Atenção:</b> esta é uma prévia para testar o cadastro na tela. Os cadastros ficam salvos neste navegador e neste computador, mesmo se você fechar a página. Ainda não são compartilhados com outros computadores/celulares e não substituem um banco de dados com backup. A integração com banco de dados e a segurança definitiva serão feitas depois.</p>
 </main>
 <script>
-const clients=[];
+const STORAGE_KEY='boiDeCorte_clientes_convenio_v1';
+let clients=[];
+try {
+ const saved=localStorage.getItem(STORAGE_KEY);
+ clients=saved?JSON.parse(saved):[];
+ if(!Array.isArray(clients)) clients=[];
+} catch(e) { clients=[]; }
 let editingId=null;
+function saveClients(){
+ try { localStorage.setItem(STORAGE_KEY,JSON.stringify(clients)); }
+ catch(e) { alert('Não foi possível salvar neste navegador. Verifique o espaço disponível ou as configurações do navegador.'); }
+}
 const money=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function resetForm(){document.getElementById('clientForm').reset();editingId=null;document.getElementById('formTitle').textContent='Cadastrar novo cliente';document.getElementById('saveClient').textContent='Cadastrar cliente';}
 function render(){
@@ -91,14 +101,14 @@ document.getElementById('clientForm').addEventListener('submit',e=>{
  if(!name||!Number.isFinite(limit)||limit<0){alert('Informe o nome e um limite válido.');return;}
  if(editingId!==null){const c=clients.find(x=>x.id===editingId);Object.assign(c,{name,phone,limit});}
  else clients.push({id:Date.now(),name,phone,limit,debt:0});
- resetForm();render();document.getElementById('feedback').textContent='Cadastro realizado nesta prévia. Confira o cliente na lista acima.';
+ saveClients();resetForm();render();document.getElementById('feedback').textContent='Cadastro salvo neste navegador. Confira o cliente na lista acima.';
 });
 document.getElementById('clearForm').addEventListener('click',resetForm);
 document.getElementById('clientRows').addEventListener('click',e=>{
  const id=Number(e.target.dataset.edit||e.target.dataset.delete);if(!id)return;
  const c=clients.find(x=>x.id===id);if(!c)return;
  if(e.target.dataset.edit){editingId=id;document.getElementById('clientName').value=c.name;document.getElementById('clientPhone').value=c.phone;document.getElementById('clientLimit').value=c.limit;document.getElementById('formTitle').textContent='Editar cliente';document.getElementById('saveClient').textContent='Salvar alterações';window.scrollTo({top:0,behavior:'smooth'});}
- if(e.target.dataset.delete){if(confirm('Excluir '+c.name+' desta prévia?')){clients.splice(clients.indexOf(c),1);render();}}
+ if(e.target.dataset.delete){if(confirm('Excluir '+c.name+' desta prévia?')){clients.splice(clients.indexOf(c),1);saveClients();render();}}
 });
 document.getElementById('simulatePayment').addEventListener('click',()=>{
  const id=Number(document.getElementById('paymentClient').value),amount=Number(document.getElementById('receivedDebt').value||0),c=clients.find(x=>x.id===id);
